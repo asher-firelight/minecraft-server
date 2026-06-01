@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LifeSteal Server Builder</title>
+
+<!-- ============================================================
+     SUPABASE CONFIG — replace these two values after setup
+     ============================================================ -->
+<script>
+  const SUPABASE_URL = 'YOUR_SUPABASE_URL';       // e.g. https://xyzxyz.supabase.co
+  const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY'; // from Project Settings > API
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@700;900&family=DM+Sans:wght@400;500;600&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'DM Sans', sans-serif; background: #0a0a0f; color: #e8e0d0; min-height: 100vh; overflow-x: hidden; }
+
+  .bg-grid {
+    position: fixed; inset: 0;
+    background-image: linear-gradient(rgba(200,30,40,0.04) 1px, transparent 1px), linear-gradient(90deg, rgba(200,30,40,0.04) 1px, transparent 1px);
+    background-size: 40px 40px; pointer-events: none; z-index: 0;
+  }
+
+  .container { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 2.5rem 1.5rem 4rem; }
+
+  .hero { text-align: center; margin-bottom: 3rem; }
+  .hero-badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: rgba(200,30,40,0.15); border: 1px solid rgba(200,30,40,0.35);
+    color: #ff5060; font-size: 11px; font-weight: 600; letter-spacing: 0.12em;
+    text-transform: uppercase; padding: 5px 14px; border-radius: 100px; margin-bottom: 1.2rem;
+  }
+  .hero h1 { font-family: 'Orbitron', monospace; font-size: clamp(28px,5vw,48px); font-weight: 900; letter-spacing: -0.02em; color: #fff; line-height: 1.1; margin-bottom: 0.8rem; }
+  .hero h1 span { color: #e82030; text-shadow: 0 0 30px rgba(232,32,48,0.4); }
+  .hero p { font-size: 15px; color: #888; max-width: 480px; margin: 0 auto; line-height: 1.7; }
+
+  /* DB status badge */
+  .db-status { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: #555; margin-top: 10px; }
+  .db-dot { width: 7px; height: 7px; border-radius: 50%; background: #555; }
+  .db-dot.connected { background: #2ecc71; box-shadow: 0 0 6px rgba(46,204,113,0.5); }
+  .db-dot.error { background: #e82030; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 4px; margin-bottom: 1.5rem; }
+  .tab { flex: 1; padding: 8px 10px; border-radius: 7px; border: none; background: transparent; color: #555; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.2s; letter-spacing: 0.03em; }
+  .tab.active { background: rgba(200,30,40,0.2); color: #ff7080; border: 1px solid rgba(200,30,40,0.35); }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  .builder-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .builder-grid.full { grid-template-columns: 1fr; }
+  .field-card { background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 12px; padding: 1.1rem 1.2rem; transition: border-color 0.2s; }
+  .field-card:focus-within { border-color: rgba(200,30,40,0.5); }
+  .field-label { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #666; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .field-label .dot { width: 6px; height: 6px; border-radius: 50%; background: #e82030; flex-shrink: 0; }
+  .ip-input-row { display: flex; align-items: center; }
+  .ip-prefix { font-size: 14px; color: #e82030; font-weight: 600; white-space: nowrap; user-select: none; }
+  .ip-suffix { font-size: 14px; color: #555; font-weight: 500; white-space: nowrap; user-select: none; }
+  input[type=text], select { width: 100%; background: transparent; border: none; outline: none; font-family: 'DM Sans', sans-serif; font-size: 15px; font-weight: 500; color: #fff; padding: 0; appearance: none; }
+  .ip-middle { background: transparent; border: none; outline: none; font-family: 'DM Sans', monospace; font-size: 14px; font-weight: 600; color: #fff; padding: 0 1px; min-width: 20px; width: auto; max-width: 180px; }
+  select option { background: #1a1a2e; color: #fff; }
+  .slider-row { display: flex; align-items: center; gap: 10px; margin-top: 4px; }
+  input[type=range] { flex: 1; height: 4px; -webkit-appearance: none; background: rgba(255,255,255,0.1); border-radius: 2px; outline: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: #e82030; cursor: pointer; box-shadow: 0 0 8px rgba(232,32,48,0.6); }
+  .slider-val { font-size: 14px; font-weight: 600; color: #ff5060; min-width: 38px; text-align: right; }
+  .toggle-group { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+  .toggle-btn { padding: 5px 12px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.12); background: transparent; color: #888; font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
+  .toggle-btn.active { background: rgba(200,30,40,0.2); border-color: rgba(200,30,40,0.5); color: #ff7080; }
+  .lifesteal-banner { background: rgba(200,30,40,0.08); border: 1px solid rgba(200,30,40,0.25); border-radius: 12px; padding: 1.2rem 1.4rem; margin-bottom: 1rem; display: flex; gap: 14px; align-items: flex-start; }
+  .ls-icon { font-size: 28px; flex-shrink: 0; line-height: 1; }
+  .ls-text h3 { font-family: 'Orbitron', monospace; font-size: 13px; color: #ff5060; letter-spacing: 0.05em; margin-bottom: 4px; }
+  .ls-text p { font-size: 12px; color: #666; line-height: 1.6; }
+  .lifesteal-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+  .create-btn { width: 100%; padding: 1rem; background: #e82030; border: none; border-radius: 12px; font-family: 'Orbitron', monospace; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; color: #fff; cursor: pointer; transition: all 0.2s; text-transform: uppercase; margin-bottom: 2.5rem; }
+  .create-btn:hover { background: #ff2535; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(232,32,48,0.35); }
+  .create-btn:active { transform: scale(0.99); }
+  .create-btn:disabled { background: #444; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  .servers-section h2 { font-family: 'Orbitron', monospace; font-size: 14px; letter-spacing: 0.08em; color: #555; text-transform: uppercase; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
+  .servers-section h2::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.06); }
+  .server-card { background: rgba(255,255,255,0.025); border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; padding: 1rem 1.2rem; margin-bottom: 0.75rem; animation: slideIn 0.4s ease; }
+  @keyframes slideIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  .card-top { display: flex; align-items: center; gap: 14px; }
+  .server-icon { width: 44px; height: 44px; border-radius: 10px; background: rgba(200,30,40,0.15); border: 1px solid rgba(200,30,40,0.3); display: flex; align-items: center; justify-content: center; font-size: 20px; flex-shrink: 0; }
+  .server-info { flex: 1; min-width: 0; }
+  .server-name { font-weight: 600; font-size: 14px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .server-meta { font-size: 11px; color: #555; margin-top: 2px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .server-meta span { color: #666; }
+  .heart-tag { display: inline-flex; align-items: center; gap: 3px; background: rgba(200,30,40,0.15); border: 1px solid rgba(200,30,40,0.3); color: #ff5060; font-size: 10px; font-weight: 600; padding: 2px 7px; border-radius: 100px; }
+  .server-status { width: 8px; height: 8px; border-radius: 50%; background: #2ecc71; box-shadow: 0 0 6px rgba(46,204,113,0.5); flex-shrink: 0; }
+  .ip-block { margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.05); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .ip-display { display: flex; align-items: center; gap: 8px; }
+  .ip-label { font-size: 10px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #444; }
+  .ip-value { font-family: 'DM Sans', monospace; font-size: 13px; font-weight: 600; color: #e82030; background: rgba(200,30,40,0.1); border: 1px solid rgba(200,30,40,0.25); padding: 3px 10px; border-radius: 6px; cursor: pointer; transition: all 0.15s; user-select: all; }
+  .ip-value:hover { background: rgba(200,30,40,0.2); color: #ff5060; }
+  .copy-hint { font-size: 10px; color: #444; }
+  .delete-btn { background: none; border: 1px solid rgba(232,32,48,0.2); border-radius: 6px; color: #555; cursor: pointer; font-size: 11px; padding: 3px 8px; transition: all 0.15s; }
+  .delete-btn:hover { border-color: #e82030; color: #e82030; }
+
+  /* RANKS */
+  .ranks-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px,1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .rank-card { border-radius: 12px; padding: 1rem; text-align: center; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; position: relative; overflow: hidden; }
+  .rank-card.selected { transform: translateY(-2px); }
+  .rank-card::before { content: ''; position: absolute; inset: 0; opacity: 0.07; background: currentColor; }
+  .rank-icon { font-size: 28px; margin-bottom: 6px; }
+  .rank-name { font-family: 'Orbitron', monospace; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 4px; }
+  .rank-desc { font-size: 10px; color: #666; line-height: 1.4; }
+  .rank-player   { background: rgba(100,200,100,0.06); border-color: rgba(100,200,100,0.15); color: #6cc46c; }
+  .rank-player.selected   { border-color: #6cc46c; box-shadow: 0 0 16px rgba(100,200,100,0.2); }
+  .rank-op       { background: rgba(100,160,255,0.06); border-color: rgba(100,160,255,0.15); color: #64a0ff; }
+  .rank-op.selected       { border-color: #64a0ff; box-shadow: 0 0 16px rgba(100,160,255,0.2); }
+  .rank-moderator{ background: rgba(180,120,255,0.06); border-color: rgba(180,120,255,0.15); color: #b478ff; }
+  .rank-moderator.selected{ border-color: #b478ff; box-shadow: 0 0 16px rgba(180,120,255,0.2); }
+  .rank-admin    { background: rgba(255,160,40,0.06); border-color: rgba(255,160,40,0.15); color: #ffa028; }
+  .rank-admin.selected    { border-color: #ffa028; box-shadow: 0 0 16px rgba(255,160,40,0.2); }
+  .rank-owner    { background: rgba(232,32,48,0.06); border-color: rgba(232,32,48,0.15); color: #e82030; }
+  .rank-owner.selected    { border-color: #e82030; box-shadow: 0 0 16px rgba(232,32,48,0.25); }
+  .perms-section { margin-bottom: 1.5rem; }
+  .perms-title { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: #555; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+  .perms-title::after { content: ''; flex: 1; height: 1px; background: rgba(255,255,255,0.05); }
+  .perms-list { display: flex; flex-direction: column; gap: 6px; }
+  .perm-row { display: flex; align-items: center; justify-content: space-between; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; }
+  .perm-name { font-size: 12px; color: #aaa; display: flex; align-items: center; gap: 8px; }
+  .perm-name .picon { font-size: 14px; }
+  .perm-toggle { width: 34px; height: 18px; border-radius: 100px; border: none; cursor: pointer; transition: all 0.2s; position: relative; flex-shrink: 0; }
+  .perm-toggle.on  { background: #e82030; }
+  .perm-toggle.off { background: rgba(255,255,255,0.1); }
+  .perm-toggle::after { content: ''; position: absolute; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left 0.2s; }
+  .perm-toggle.on::after  { left: 18px; }
+  .perm-toggle.off::after { left: 2px; }
+  .rank-preview { background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.06); border-radius: 10px; padding: 12px 14px; margin-bottom: 1.5rem; display: flex; align-items: center; gap: 10px; }
+  .rank-preview-tag { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 10px; border-radius: 6px; }
+  .rank-preview-name { font-size: 13px; color: #888; }
+  .rank-preview-name span { color: #fff; font-weight: 600; }
+  .save-rank-btn { width: 100%; padding: 0.85rem; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; font-family: 'Orbitron', monospace; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; color: #aaa; cursor: pointer; transition: all 0.2s; text-transform: uppercase; margin-bottom: 1rem; }
+  .save-rank-btn:hover { background: rgba(255,255,255,0.08); color: #fff; }
+  .saved-ranks { margin-top: 0.5rem; }
+  .saved-rank-row { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
+  .saved-rank-badge { font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 8px; border-radius: 4px; }
+  .saved-rank-info { flex: 1; font-size: 12px; color: #666; }
+  .saved-rank-info strong { color: #aaa; }
+  .del-btn { background: none; border: none; color: #444; cursor: pointer; font-size: 14px; transition: color 0.15s; padding: 2px 4px; }
+  .del-btn:hover { color: #e82030; }
+
+  .empty-state { text-align: center; padding: 3rem 1rem; color: #444; }
+  .empty-state .empty-icon { font-size: 40px; margin-bottom: 0.75rem; }
+  .empty-state p { font-size: 13px; }
+
+  .loading-spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,0.2); border-top-color: #fff; border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .toast { position: fixed; bottom: 24px; right: 24px; background: #1a1a24; border: 1px solid rgba(200,30,40,0.4); color: #ff7080; font-size: 13px; font-weight: 500; padding: 10px 18px; border-radius: 10px; z-index: 100; opacity: 0; transform: translateY(8px); transition: all 0.25s; pointer-events: none; max-width: 300px; }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.success { border-color: rgba(46,204,113,0.4); color: #2ecc71; }
+
+  @media (max-width: 520px) { .builder-grid, .lifesteal-settings { grid-template-columns: 1fr; } .ranks-grid { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="bg-grid"></div>
+<div class="container">
+
+  <div class="hero">
+    <div class="hero-badge">❤️ All servers are LifeSteal</div>
+    <h1>Minecraft Server<br><span>Builder</span></h1>
+    <p>Every server you create runs LifeSteal mechanics. Steal hearts from enemies. Lose hearts when you die. Survive or be eliminated.</p>
+    <div class="db-status">
+      <div class="db-dot" id="dbDot"></div>
+      <span id="dbStatusText">Connecting to database…</span>
+    </div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('setup')">⚙️ Setup</button>
+    <button class="tab" onclick="switchTab('lifesteal')">❤️ LifeSteal</button>
+    <button class="tab" onclick="switchTab('ranks')">🏅 Ranks</button>
+    <button class="tab" onclick="switchTab('servers')">🖥️ My Servers</button>
+  </div>
+
+  <!-- SETUP TAB -->
+  <div class="tab-panel active" id="tab-setup">
+    <div class="builder-grid full">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Server Name</div>
+        <input type="text" id="serverName" placeholder="e.g. CrimsonHeart SMP" maxlength="32" oninput="syncIP()" />
+      </div>
+    </div>
+    <div class="builder-grid full" style="margin-top:1rem">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Server IP</div>
+        <div class="ip-input-row">
+          <span class="ip-prefix">play.</span>
+          <input class="ip-middle" id="ipMiddle" type="text" placeholder="yourserver" maxlength="40" oninput="clampIPInput(this)" />
+          <span class="ip-suffix">.com</span>
+        </div>
+      </div>
+    </div>
+    <div class="builder-grid" style="margin-top:1rem">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Game Version</div>
+        <select id="version">
+          <option value="26.1.2">26.1.2 — Latest ✦</option>
+          <option value="26.1.1">26.1.1</option>
+          <option value="26.1">26.1 — Tiny Takeover</option>
+          <option value="1.21.4">1.21.4</option>
+          <option value="1.20.6">1.20.6</option>
+          <option value="1.20.1">1.20.1 — Recommended</option>
+          <option value="1.19.4">1.19.4</option>
+          <option value="1.18.2">1.18.2</option>
+        </select>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Server Type</div>
+        <select id="serverType">
+          <option value="Paper">Paper (Recommended)</option>
+          <option value="Spigot">Spigot</option>
+          <option value="Fabric">Fabric</option>
+          <option value="Purpur">Purpur</option>
+          <option value="Vanilla">Vanilla</option>
+        </select>
+      </div>
+    </div>
+    <div class="builder-grid" style="margin-top:1rem">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Max Players</div>
+        <div class="slider-row">
+          <input type="range" id="maxPlayers" min="2" max="100" value="20" step="1" oninput="document.getElementById('maxPlayersVal').textContent=this.value" />
+          <span class="slider-val" id="maxPlayersVal">20</span>
+        </div>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>World Size (km)</div>
+        <div class="slider-row">
+          <input type="range" id="worldSize" min="1" max="20" value="6" step="1" oninput="document.getElementById('worldSizeVal').textContent=this.value+'km'" />
+          <span class="slider-val" id="worldSizeVal">6km</span>
+        </div>
+      </div>
+    </div>
+    <div class="builder-grid" style="margin-top:1rem;margin-bottom:1rem">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Difficulty</div>
+        <div class="toggle-group" id="diffToggle">
+          <button class="toggle-btn" onclick="selectToggle('diffToggle',this)">Easy</button>
+          <button class="toggle-btn active" onclick="selectToggle('diffToggle',this)">Normal</button>
+          <button class="toggle-btn" onclick="selectToggle('diffToggle',this)">Hard</button>
+        </div>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Game Mode</div>
+        <div class="toggle-group" id="modeToggle">
+          <button class="toggle-btn active" onclick="selectToggle('modeToggle',this)">Survival</button>
+          <button class="toggle-btn" onclick="selectToggle('modeToggle',this)">Hardcore</button>
+          <button class="toggle-btn" onclick="selectToggle('modeToggle',this)">Adventure</button>
+        </div>
+      </div>
+    </div>
+    <div class="builder-grid full" style="margin-bottom:1.5rem">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Extra Features</div>
+        <div class="toggle-group" id="featureToggle" style="margin-top:2px">
+          <button class="toggle-btn active" onclick="multiToggle(this)">Heart Crafting</button>
+          <button class="toggle-btn" onclick="multiToggle(this)">Death Banners</button>
+          <button class="toggle-btn" onclick="multiToggle(this)">PvP Cooldown</button>
+          <button class="toggle-btn active" onclick="multiToggle(this)">Discord Webhook</button>
+          <button class="toggle-btn" onclick="multiToggle(this)">Anti-Log Out</button>
+          <button class="toggle-btn" onclick="multiToggle(this)">Spectator Mode</button>
+        </div>
+      </div>
+    </div>
+    <button class="create-btn" onclick="switchTab('lifesteal')">Next: LifeSteal Settings →</button>
+  </div>
+
+  <!-- LIFESTEAL TAB -->
+  <div class="tab-panel" id="tab-lifesteal">
+    <div class="lifesteal-banner">
+      <div class="ls-icon">❤️</div>
+      <div class="ls-text">
+        <h3>LifeSteal — Always Enabled</h3>
+        <p>Every server uses the LifeSteal mechanic. Configure the rules below. These cannot be disabled — it's what we do here.</p>
+      </div>
+    </div>
+    <div class="lifesteal-settings">
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Starting Hearts</div>
+        <div class="slider-row">
+          <input type="range" id="startHearts" min="5" max="20" value="10" step="1" oninput="document.getElementById('startHeartsVal').textContent=this.value+'❤'" />
+          <span class="slider-val" id="startHeartsVal">10❤</span>
+        </div>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Hearts on Kill</div>
+        <div class="slider-row">
+          <input type="range" id="killHearts" min="1" max="5" value="1" step="1" oninput="document.getElementById('killHeartsVal').textContent='+'+this.value+'❤'" />
+          <span class="slider-val" id="killHeartsVal">+1❤</span>
+        </div>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Hearts on Death</div>
+        <div class="slider-row">
+          <input type="range" id="deathHearts" min="1" max="5" value="1" step="1" oninput="document.getElementById('deathHeartsVal').textContent='-'+this.value+'❤'" />
+          <span class="slider-val" id="deathHeartsVal">-1❤</span>
+        </div>
+      </div>
+      <div class="field-card">
+        <div class="field-label"><span class="dot"></span>Minimum Hearts</div>
+        <div class="slider-row">
+          <input type="range" id="minHearts" min="1" max="5" value="1" step="1" oninput="document.getElementById('minHeartsVal').textContent=this.value+'❤'" />
+          <span class="slider-val" id="minHeartsVal">1❤</span>
+        </div>
+      </div>
+    </div>
+    <button class="create-btn" onclick="switchTab('ranks')">Next: Configure Ranks →</button>
+  </div>
+
+  <!-- RANKS TAB -->
+  <div class="tab-panel" id="tab-ranks">
+    <div class="ranks-grid">
+      <div class="rank-card rank-player selected" onclick="selectRank('player')" id="rank-player">
+        <div class="rank-icon">🌿</div>
+        <div class="rank-name" style="color:#6cc46c">Player</div>
+        <div class="rank-desc">Default rank for all new members</div>
+      </div>
+      <div class="rank-card rank-op" onclick="selectRank('op')" id="rank-op">
+        <div class="rank-icon">⚡</div>
+        <div class="rank-name" style="color:#64a0ff">OP</div>
+        <div class="rank-desc">Trusted players with extra commands</div>
+      </div>
+      <div class="rank-card rank-moderator" onclick="selectRank('moderator')" id="rank-moderator">
+        <div class="rank-icon">🛡️</div>
+        <div class="rank-name" style="color:#b478ff">Moderator</div>
+        <div class="rank-desc">Enforces rules and manages players</div>
+      </div>
+      <div class="rank-card rank-admin" onclick="selectRank('admin')" id="rank-admin">
+        <div class="rank-icon">⚙️</div>
+        <div class="rank-name" style="color:#ffa028">Admin</div>
+        <div class="rank-desc">Full server management access</div>
+      </div>
+      <div class="rank-card rank-owner" onclick="selectRank('owner')" id="rank-owner">
+        <div class="rank-icon">👑</div>
+        <div class="rank-name" style="color:#e82030">Owner</div>
+        <div class="rank-desc">Absolute control over everything</div>
+      </div>
+    </div>
+    <div class="rank-preview" id="rankPreview">
+      <span class="rank-preview-tag" id="previewTag" style="background:rgba(100,200,100,0.15);color:#6cc46c">Player</span>
+      <span class="rank-preview-name">In-game: <span id="previewText">[Player] Steve</span></span>
+    </div>
+    <div class="perms-section">
+      <div class="perms-title">Permissions</div>
+      <div class="perms-list" id="permsList"></div>
+    </div>
+    <div class="field-card" style="margin-bottom:1rem">
+      <div class="field-label"><span class="dot"></span>Assign to Username</div>
+      <input type="text" id="rankUsername" placeholder="e.g. Steve123" maxlength="20" oninput="renderPreview()" />
+    </div>
+    <button class="save-rank-btn" onclick="saveRankAssignment()">＋ Assign Rank</button>
+    <div class="saved-ranks" id="savedRanks"></div>
+    <button class="create-btn" style="margin-top:1.5rem" id="launchBtn" onclick="createServer()">⚡ Launch Server</button>
+  </div>
+
+  <!-- SERVERS TAB -->
+  <div class="tab-panel" id="tab-servers">
+    <div class="servers-section">
+      <h2>Your Servers</h2>
+      <div id="serverList">
+        <div class="empty-state">
+          <div class="empty-icon">🖤</div>
+          <p>No servers yet. Fill out Setup → LifeSteal → Ranks and launch one.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+   SUPABASE INIT
+   ============================================================ */
+let supabase = null;
+let dbReady = false;
+
+async function initSupabase() {
+  const dot = document.getElementById('dbDot');
+  const txt = document.getElementById('dbStatusText');
+  try {
+    if (SUPABASE_URL === 'YOUR_SUPABASE_URL' || SUPABASE_ANON_KEY === 'YOUR_SUPABASE_ANON_KEY') {
+      dot.className = 'db-dot error';
+      txt.textContent = 'Database not configured — running in local mode';
+      return;
+    }
+    supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    // Test connection
+    const { error } = await supabase.from('servers').select('id').limit(1);
+    if (error) throw error;
+    dbReady = true;
+    dot.className = 'db-dot connected';
+    txt.textContent = 'Connected to Supabase';
+    await loadServers();
+  } catch (e) {
+    dot.className = 'db-dot error';
+    txt.textContent = 'DB error: ' + e.message;
+  }
+}
+
+/* ============================================================
+   RANK + PERMISSION DATA
+   ============================================================ */
+const RANKS = {
+  player:    { label:'Player',    color:'#6cc46c', bg:'rgba(100,200,100,0.15)', icon:'🌿' },
+  op:        { label:'OP',        color:'#64a0ff', bg:'rgba(100,160,255,0.15)', icon:'⚡' },
+  moderator: { label:'Moderator', color:'#b478ff', bg:'rgba(180,120,255,0.15)', icon:'🛡️' },
+  admin:     { label:'Admin',     color:'#ffa028', bg:'rgba(255,160,40,0.15)',  icon:'⚙️' },
+  owner:     { label:'Owner',     color:'#e82030', bg:'rgba(232,32,48,0.15)',   icon:'👑' },
+};
+
+const ALL_PERMS = [
+  { key:'chat',     icon:'💬', label:'Chat & Messaging' },
+  { key:'pvp',      icon:'⚔️', label:'PvP Combat' },
+  { key:'build',    icon:'🧱', label:'Build & Break Blocks' },
+  { key:'tp',       icon:'🌀', label:'Teleport (/tp)' },
+  { key:'kick',     icon:'🥾', label:'Kick Players' },
+  { key:'ban',      icon:'🔨', label:'Ban Players' },
+  { key:'mute',     icon:'🔇', label:'Mute Players' },
+  { key:'gamemode', icon:'🎮', label:'Change Gamemode' },
+  { key:'give',     icon:'🎁', label:'Give Items (/give)' },
+  { key:'console',  icon:'💻', label:'Console Access' },
+  { key:'config',   icon:'🔧', label:'Edit Server Config' },
+  { key:'ranks',    icon:'🏅', label:'Manage Ranks' },
+];
+
+const RANK_DEFAULTS = {
+  player:    { chat:1,pvp:1,build:1,tp:0,kick:0,ban:0,mute:0,gamemode:0,give:0,console:0,config:0,ranks:0 },
+  op:        { chat:1,pvp:1,build:1,tp:1,kick:0,ban:0,mute:0,gamemode:1,give:1,console:0,config:0,ranks:0 },
+  moderator: { chat:1,pvp:1,build:1,tp:1,kick:1,ban:1,mute:1,gamemode:0,give:0,console:0,config:0,ranks:0 },
+  admin:     { chat:1,pvp:1,build:1,tp:1,kick:1,ban:1,mute:1,gamemode:1,give:1,console:1,config:1,ranks:0 },
+  owner:     { chat:1,pvp:1,build:1,tp:1,kick:1,ban:1,mute:1,gamemode:1,give:1,console:1,config:1,ranks:1 },
+};
+
+const serverEmojis = ['⚔️','🗡️','🛡️','💀','🔥','👁️','🌑','⛏️','🏰','🩸'];
+let servers = [];
+let rankAssignments = [];
+let selectedRank = 'player';
+let currentPerms = { ...RANK_DEFAULTS['player'] };
+
+/* ============================================================
+   TABS
+   ============================================================ */
+function switchTab(id) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  const idx = ['setup','lifesteal','ranks','servers'].indexOf(id);
+  document.querySelectorAll('.tab')[idx].classList.add('active');
+  if (id === 'servers') loadServers();
+}
+
+/* ============================================================
+   RANKS
+   ============================================================ */
+function selectRank(rank) {
+  selectedRank = rank;
+  document.querySelectorAll('.rank-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById('rank-' + rank).classList.add('selected');
+  currentPerms = { ...RANK_DEFAULTS[rank] };
+  renderPerms();
+  renderPreview();
+}
+
+function renderPreview() {
+  const r = RANKS[selectedRank];
+  document.getElementById('previewTag').textContent = r.label;
+  document.getElementById('previewTag').style.background = r.bg;
+  document.getElementById('previewTag').style.color = r.color;
+  const name = document.getElementById('rankUsername').value.trim() || 'Steve';
+  document.getElementById('previewText').textContent = `[${r.label}] ${name}`;
+}
+
+function renderPerms() {
+  document.getElementById('permsList').innerHTML = ALL_PERMS.map(p => `
+    <div class="perm-row">
+      <span class="perm-name"><span class="picon">${p.icon}</span>${p.label}</span>
+      <button class="perm-toggle ${currentPerms[p.key] ? 'on' : 'off'}" onclick="togglePerm('${p.key}', this)"></button>
+    </div>
+  `).join('');
+}
+
+function togglePerm(key, btn) {
+  currentPerms[key] = currentPerms[key] ? 0 : 1;
+  btn.classList.toggle('on', !!currentPerms[key]);
+  btn.classList.toggle('off', !currentPerms[key]);
+}
+
+function saveRankAssignment() {
+  const user = document.getElementById('rankUsername').value.trim();
+  if (!user) { showToast('Enter a username to assign a rank.'); return; }
+  const existing = rankAssignments.findIndex(r => r.username.toLowerCase() === user.toLowerCase());
+  if (existing >= 0) rankAssignments.splice(existing, 1);
+  rankAssignments.unshift({ username: user, rank: selectedRank, perms: { ...currentPerms }, id: Date.now() });
+  document.getElementById('rankUsername').value = '';
+  renderSavedRanks();
+  renderPreview();
+  showToast(`${RANKS[selectedRank].icon} ${user} assigned as ${RANKS[selectedRank].label}`);
+}
+
+function deleteRankAssignment(id) {
+  rankAssignments = rankAssignments.filter(r => r.id !== id);
+  renderSavedRanks();
+}
+
+function renderSavedRanks() {
+  const el = document.getElementById('savedRanks');
+  if (!rankAssignments.length) { el.innerHTML = ''; return; }
+  el.innerHTML = rankAssignments.map(r => {
+    const rank = RANKS[r.rank];
+    const pc = Object.values(r.perms).filter(Boolean).length;
+    return `<div class="saved-rank-row">
+      <span class="saved-rank-badge" style="background:${rank.bg};color:${rank.color}">${rank.icon} ${rank.label}</span>
+      <span class="saved-rank-info"><strong>${r.username}</strong> · ${pc} permissions</span>
+      <button class="del-btn" onclick="deleteRankAssignment(${r.id})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+/* ============================================================
+   HELPERS
+   ============================================================ */
+function slugify(str) { return str.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,30) || 'myserver'; }
+function syncIP() {
+  const name = document.getElementById('serverName').value.trim();
+  const f = document.getElementById('ipMiddle');
+  if (!f._edited) { f.value = slugify(name); autoResize(f); }
+}
+function clampIPInput(el) { el._edited = true; el.value = el.value.toLowerCase().replace(/[^a-z0-9\-]/g,''); autoResize(el); }
+function autoResize(el) { el.style.width = Math.max(60, Math.min(el.value.length*9+10,200))+'px'; }
+function selectToggle(g,btn) { document.getElementById(g).querySelectorAll('.toggle-btn').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
+function multiToggle(btn) { btn.classList.toggle('active'); }
+function getActive(g) { const a=document.getElementById(g).querySelector('.toggle-btn.active'); return a?a.textContent.trim():''; }
+function getMultiActive(g) { return Array.from(document.getElementById(g).querySelectorAll('.toggle-btn.active')).map(b=>b.textContent.trim()); }
+
+function showToast(msg, type='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (type ? ' '+type : '');
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+/* ============================================================
+   CREATE SERVER  (saves to Supabase if connected)
+   ============================================================ */
+async function createServer() {
+  const name = document.getElementById('serverName').value.trim();
+  if (!name) { switchTab('setup'); showToast('Please enter a server name first.'); return; }
+
+  const btn = document.getElementById('launchBtn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner"></span>Launching…';
+
+  const ipMid = document.getElementById('ipMiddle').value.trim() || slugify(name);
+  const server = {
+    name,
+    ip: `play.${ipMid}.com`,
+    version: document.getElementById('version').value,
+    server_type: document.getElementById('serverType').value,
+    max_players: parseInt(document.getElementById('maxPlayers').value),
+    world_size_km: parseInt(document.getElementById('worldSize').value),
+    difficulty: getActive('diffToggle'),
+    game_mode: getActive('modeToggle'),
+    start_hearts: parseInt(document.getElementById('startHearts').value),
+    kill_hearts: parseInt(document.getElementById('killHearts').value),
+    death_hearts: parseInt(document.getElementById('deathHearts').value),
+    min_hearts: parseInt(document.getElementById('minHearts').value),
+    features: getMultiActive('featureToggle'),
+    rank_assignments: rankAssignments,
+    emoji: serverEmojis[Math.floor(Math.random()*serverEmojis.length)],
+    lifesteal_enabled: true,
+  };
+
+  if (dbReady && supabase) {
+    const { data, error } = await supabase.from('servers').insert([server]).select().single();
+    if (error) {
+      showToast('DB error: ' + error.message);
+      btn.disabled = false; btn.innerHTML = '⚡ Launch Server'; return;
+    }
+    server.id = data.id;
+    server.created_at = data.created_at;
+  } else {
+    server.id = Date.now();
+    server.created_at = new Date().toISOString();
+  }
+
+  servers.unshift(server);
+  renderServers();
+
+  // Reset
+  document.getElementById('serverName').value = '';
+  const ipField = document.getElementById('ipMiddle');
+  ipField.value = ''; ipField._edited = false; autoResize(ipField);
+  rankAssignments = []; renderSavedRanks();
+  btn.disabled = false; btn.innerHTML = '⚡ Launch Server';
+
+  switchTab('servers');
+  showToast(`❤️ "${server.name}" is live!`, 'success');
+}
+
+/* ============================================================
+   LOAD SERVERS FROM SUPABASE
+   ============================================================ */
+async function loadServers() {
+  if (!dbReady || !supabase) { renderServers(); return; }
+  const { data, error } = await supabase.from('servers').select('*').order('created_at', { ascending: false });
+  if (error) { showToast('Could not load servers: ' + error.message); return; }
+  servers = data || [];
+  renderServers();
+}
+
+/* ============================================================
+   DELETE SERVER
+   ============================================================ */
+async function deleteServer(id) {
+  if (dbReady && supabase) {
+    const { error } = await supabase.from('servers').delete().eq('id', id);
+    if (error) { showToast('Delete failed: ' + error.message); return; }
+  }
+  servers = servers.filter(s => s.id !== id);
+  renderServers();
+  showToast('Server deleted.');
+}
+
+/* ============================================================
+   RENDER SERVERS
+   ============================================================ */
+function copyIP(ip) { navigator.clipboard.writeText(ip).catch(()=>{}); showToast('Copied: ' + ip); }
+
+function renderServers() {
+  const list = document.getElementById('serverList');
+  if (!servers.length) {
+    list.innerHTML = '<div class="empty-state"><div class="empty-icon">🖤</div><p>No servers yet. Fill out Setup → LifeSteal → Ranks and launch one.</p></div>';
+    return;
+  }
+  list.innerHTML = servers.map(s => {
+    const ranks = Array.isArray(s.rank_assignments) ? s.rank_assignments.length : 0;
+    return `<div class="server-card">
+      <div class="card-top">
+        <div class="server-icon">${s.emoji || '⚔️'}</div>
+        <div class="server-info">
+          <div class="server-name">${s.name}</div>
+          <div class="server-meta">
+            <span>${s.server_type} ${s.version}</span><span>·</span>
+            <span>${s.game_mode} / ${s.difficulty}</span><span>·</span>
+            <span>0/${s.max_players} players</span>
+          </div>
+          <div class="server-meta" style="margin-top:5px;gap:5px">
+            <span class="heart-tag">❤️ ${s.start_hearts} start</span>
+            <span class="heart-tag">+${s.kill_hearts} on kill</span>
+            <span class="heart-tag">-${s.death_hearts} on death</span>
+            <span class="heart-tag">🏅 ${ranks} rank${ranks!==1?'s':''}</span>
+          </div>
+        </div>
+        <div class="server-status"></div>
+      </div>
+      <div class="ip-block">
+        <div class="ip-display">
+          <span class="ip-label">IP</span>
+          <span class="ip-value" onclick="copyIP('${s.ip}')">${s.ip}</span>
+        </div>
+        <button class="delete-btn" onclick="deleteServer('${s.id}')">🗑 Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+/* ============================================================
+   BOOT
+   ============================================================ */
+selectRank('player');
+renderServers();
+autoResize(document.getElementById('ipMiddle'));
+initSupabase();
+</script>
+</body>
+</html>
